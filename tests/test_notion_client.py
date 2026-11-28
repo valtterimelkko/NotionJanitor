@@ -43,6 +43,19 @@ class TestNotionErrorLogging:
         notes = client.get_stale_notes("2024-01-01T00:00:00Z", limit=5)
         assert notes == [{"id": "abc"}]
 
+    def test_every_request_has_explicit_connect_and_read_timeouts(self, mocker):
+        client = NotionClient()
+
+        resp = mocker.MagicMock()
+        resp.ok = True
+        resp.raise_for_status = mocker.MagicMock()
+        resp.json.return_value = {"id": "page-1"}
+        req = mocker.patch.object(client.session, "request", return_value=resp)
+
+        client.get_page("page-1")
+
+        assert req.call_args.kwargs["timeout"] == (5.0, 30.0)
+
 
 class TestTransientRetries:
     """Transient upstream failures are retried inside a bounded time budget."""

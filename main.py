@@ -12,7 +12,6 @@ from logging.handlers import RotatingFileHandler
 import sys
 from pathlib import Path
 
-from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from telegram import Update
 from telegram.ext import (
     Application,
@@ -20,7 +19,14 @@ from telegram.ext import (
     ContextTypes,
 )
 
-from config import SCHEDULE_DAY, SCHEDULE_HOUR, SCHEDULE_MINUTE, TELEGRAM_BOT_TOKEN
+from config import (
+    SCHEDULE_DAY,
+    SCHEDULE_HOUR,
+    SCHEDULE_MINUTE,
+    TELEGRAM_BOT_TOKEN,
+    TELEGRAM_CHAT_ID,
+    TELEGRAM_OWNER_USER_ID,
+)
 from logic.action_handler import ActionHandler
 from logic.scanner import WeeklyScanner
 from state import StateStore
@@ -33,19 +39,26 @@ LOG_FORMAT = "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
 
 def setup_logging(log_to_file: bool = True, log_file: str | Path | None = None) -> None:
     handlers = [logging.StreamHandler(sys.stdout)]
+    file_sink_error: OSError | None = None
     if log_to_file:
         from config import LOG_FILE
 
         path = Path(log_file) if log_file else LOG_FILE
-        path.parent.mkdir(parents=True, exist_ok=True)
-        handlers.append(
-            RotatingFileHandler(
-                path,
-                maxBytes=5 * 1024 * 1024,  # 5 MiB per file before rolling over
-                backupCount=5,
-                encoding="utf-8",
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            handlers.append(
+                RotatingFileHandler(
+                    path,
+                    maxBytes=5 * 1024 * 1024,  # 5 MiB per file before rolling over
+                    backupCount=5,
+                    encoding="utf-8",
+                )
             )
-        )
+        except OSError as exc:
+            # journald (stdout) is the primary sink. A sandboxed or hardened
+            # unit can make LOG_FILE unwritable; losing the secondary file sink
+            # must not stop the weekly scanner from running.
+            file_sink_error = exc
 
     logging.basicConfig(
         level=logging.INFO,
@@ -53,6 +66,12 @@ def setup_logging(log_to_file: bool = True, log_file: str | Path | None = None) 
         handlers=handlers,
         force=True,
     )
+
+    if file_sink_error is not None:
+        logging.getLogger(__name__).warning(
+            "File log sink unavailable (%s); logging to journald/stdout only",
+            file_sink_error,
+        )
 
     # Avoid vendor HTTP request logs leaking sensitive URLs/tokens into journals.
     logging.getLogger("httpx").setLevel(logging.WARNING)
@@ -68,12 +87,22 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     if query is None or query.data is None:
         return
 
+    logger = logging.getLogger(__name__)
+    message = query.message
+    chat_id = message.chat.id if message is not None and message.chat is not None else None
+    user_id = query.from_user.id if query.from_user is not None else None
+    if chat_id != TELEGRAM_CHAT_ID:
+        logger.warning("Ignoring callback from unconfigured chat %s", chat_id)
+        return
+    if TELEGRAM_OWNER_USER_ID and user_id != TELEGRAM_OWNER_USER_ID:
+        logger.warning("Ignoring callback from unconfigured Telegram user %s", user_id)
+        return
+
     await query.answer()  # Stop the button from spinning
 
     handler = ActionHandler(dry_run=context.bot_data.get("dry_run", False))
     parsed = handler.parse_callback(query.data, query.message.text if query.message else "")
 
-    logger = logging.getLogger(__name__)
     logger.info(
         "Callback received: action=%s note_id=%s title=%s",
         parsed["action"],
@@ -105,6 +134,11 @@ async def run_scanner(dry_run: bool = False) -> None:
 # Main
 # ------------------------------------------------------------------
 async def main() -> None:
+    # Imported here rather than at module level: the scheduler is only needed
+    # when running the service, so `main` (and the callback handler/logging it
+    # exposes) stays importable without that dependency installed.
+    from apscheduler.schedulers.asyncio import AsyncIOScheduler
+
     parser = argparse.ArgumentParser(description="Notion Janitor")
     parser.add_argument(
         "--dry-run",

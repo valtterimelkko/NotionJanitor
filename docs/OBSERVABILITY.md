@@ -32,8 +32,8 @@ There are two parallel sinks, both written from the same root logger:
    ```
 
 Vendor HTTP libraries (`httpx`, `httpcore`) are pinned to `WARNING` so tokens
-and request URLs never leak into either sink. Pi Web UI request bodies are never
-logged by Notion Janitor.
+and request URLs never leak into either sink. Z.AI request bodies and note
+content are never logged by the summariser.
 
 ---
 
@@ -60,12 +60,17 @@ Monday run:
 
 ```bash
 systemctl is-enabled notion-janitor.service
-systemctl status notion-janitor.service pi-web-ui.service
+systemctl status notion-janitor.service
 journalctl -u notion-janitor.service | grep -E "Scheduler active|Weekly scan complete"
 ```
 
-The service unit orders startup after `pi-web-ui.service`; the schedule comes
-from `SCHEDULE_DAY`, `SCHEDULE_HOUR`, and `SCHEDULE_MINUTE` in `.env`.
+The service no longer depends on `pi-web-ui.service`; the schedule comes from
+`SCHEDULE_DAY`, `SCHEDULE_HOUR`, and `SCHEDULE_MINUTE` in `.env`. Under the
+hardening step 2 layout (`systemd/notion-janitor-dedicated.service`) the code
+lives in `/opt/notionjanitor`, the environment file in
+`/etc/notion-janitor/notion-janitor.env`, the state DB in
+`/var/lib/notion-janitor` and the log in `/var/log/notion-janitor` — see
+[`MAINTAINER-RUNBOOK.md`](MAINTAINER-RUNBOOK.md) § "Hardening the service".
 
 ---
 
@@ -138,7 +143,7 @@ sends a no-button admin message to the same Telegram chat:
 > Today's scan found 22 stale note(s) but sent **0** review messages (22 failed
 > to process).
 > Last successful scan: 2026-06-15T09:00:40Z (26 messages sent).
-> This usually means Pi Web UI, Notion, or a config value is rejecting
+> This usually means Z.AI, Notion, or a config value is rejecting
 > requests. The scheduler itself is fine — check the service logs:
 > `journalctl -u notion-janitor`
 
@@ -147,27 +152,28 @@ to send the alert is logged and never raised, so it cannot break the scan.
 
 A second, milder alert fires when **`sent > 0` and `errors > 0`** ("some notes
 failed": N of M could not be processed). The failed notes are not pending, so the
-next scan retries them. Transient Pi Web UI refusals (HTTP 429/502/503/504, e.g.
-`ADMISSION_CAPACITY_EXHAUSTED`) are retried inside the summariser for both session
-creation and prompt dispatch (`max_retries`, default 2, honouring `Retry-After`).
+next scan retries them. Transient Z.AI completion failures (HTTP 429/500/502/503/504
+and transport errors) are retried inside the summariser (`ZAI_MAX_RETRIES`,
+default 2, honouring `Retry-After`).
 
 ---
 
 ## Upstream API errors now self-diagnose
 
-The summariser records Pi Web UI failures with the HTTP status and stable
-Internal API error code. The response body is intentionally not logged wholesale
-because it can contain runtime output. Notion response bodies continue to be
-logged by the Notion client's bounded API-error helper:
+The summariser records Z.AI failures with the HTTP status and a bounded part of
+the response body; the API key is never logged. Notion response bodies continue
+to be logged by the Notion client's bounded API-error helper:
 
 ```
-Pi Web UI Internal API POST /api/v1/sessions/.../prompt failed with HTTP 403 (PROVIDER_NOT_ALLOWED): ...
+Z.AI completion failed with HTTP 403: {"error":{"code":"invalid_api_key",...}}
 Notion API error 404 during get_stale_notes: {"object":"error","status":404,"code":"object_not_found","message":"Could not find database..."}
 ```
 
-For a Pi run that was accepted but failed later, use the run id in the error and
-inspect the Pi Web UI evidence endpoints or service journal. The scanner's
-failure alert still fires when every candidate fails.
+Every Notion request also carries explicit connect/read timeouts
+(`NOTION_CONNECT_TIMEOUT_SECONDS`, `NOTION_READ_TIMEOUT_SECONDS`) and the
+synchronous client runs off the event loop (`asyncio.to_thread`), so a stuck
+upstream delays at most one note instead of freezing Telegram callback handling.
+The scanner's failure alert still fires when every candidate fails.
 
 ---
 
@@ -177,18 +183,20 @@ failure alert still fires when every candidate fails.
    — you should see one line per Monday. If none, the service is not running
    (`systemctl status notion-janitor`).
 2. **Are scans erroring?** Look at recent `scan_runs` (`errors > 0`) or
-   `grep -E "ERROR|Internal API|API error"` in the logs. Pi Web UI error codes
-   distinguish unavailable capacity, blocked providers, and runtime failures.
+   `grep -E "ERROR|Z.AI|API error"` in the logs.
 3. **When did it last actually work?** `last_successful_scan()` / the startup log
    line. A long gap with runs present = chronic upstream failure.
 4. **Did the alert fire?** If `sent==0 && errors>0` and you got no Telegram alert,
    Telegram itself may be unreachable (check for `Bad Gateway` polling errors in
    the log).
-5. **Is Pi Web UI ready?** Check `systemctl status pi-web-ui` and confirm the
-   owner-only socket/token paths configured by `PI_INTERNAL_API_SOCKET_PATH` and
-   `PI_INTERNAL_API_TOKEN_PATH` exist. The required model is
-   `zai/glm-5.3-flash` with `low` thinking; the summariser fails closed
-   rather than selecting another provider.
+5. **Is Z.AI configured?** Confirm `ZAI_API_KEY` is present in the environment
+   file (`systemctl show notion-janitor.service -p EnvironmentFiles`) and that the
+   key is valid. The required model is `glm-5.3-flash` with
+   `reasoning_effort=low`; a missing or rejected key fails hard rather than
+   falling back to another provider.
+6. **Nothing reviews showing up?** Check `pending_reviews` in the state DB: a note
+   whose review message was already sent is skipped, and callbacks are only
+   accepted from `TELEGRAM_CHAT_ID` (plus `TELEGRAM_OWNER_USER_ID` when set).
 
 ---
 

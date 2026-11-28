@@ -73,7 +73,7 @@ A broken scan and an empty week look identical from Telegram — no messages eit
 
 - **Scan-failure alert** — if a scan finds candidate notes but sends zero messages (every note errored), it posts a ⚠️ notice to the review chat pointing at the logs.
 - **Run history** — every scan's outcome (scanned / sent / errors / duration) is recorded in a local `scan_runs` table, queryable as a trend rather than by grepping logs.
-- **Self-diagnosing API errors** — error responses from Pi Web UI and Notion are logged with their diagnostic codes, so the reason for a failure is right there in the logs.
+- **Self-diagnosing API errors** — error responses from Z.AI and Notion are logged with their diagnostic codes, so the reason for a failure is right there in the logs.
 - **Rotated logs** — the log file is capped and rotated so it stays searchable over time.
 
 See [`docs/OBSERVABILITY.md`](docs/OBSERVABILITY.md) for the full operational guide and a diagnostic playbook.
@@ -91,7 +91,7 @@ APScheduler weekly cron
   -> query Ultimate Brain Notes database in Notion (two passes)
        pass 1: project-linked notes  (oldest 13, sorted oldest-first)
        pass 2: orphan notes          (oldest 13, no Project relation)
-  -> summarise each note with GLM-5.3 Flash (zai) via the Pi Web UI Internal API
+  -> summarise each note with GLM-5.3 Flash (zai) through a plain text-completion call
   -> send Telegram review message with Keep / Archive buttons
 
 Telegram callback polling
@@ -103,7 +103,7 @@ Telegram callback polling
 ## Repository structure
 
 ```text
-clients/              Notion, Telegram, and Pi Web UI summariser clients
+clients/              Notion, Telegram, and Z.AI summariser clients
 logic/                Weekly scanner and action handler
 diagnose_orphans.py   One-liner orphan diagnostic (notion orphans vs project-linked)
 tests/                Unit tests for scanner, state, clients, and logging
@@ -128,15 +128,17 @@ python3 diagnose_orphans.py
 | `NOTION_TOKEN` | *(required)* | Notion integration token (`ntn_…`) |
 | `NOTION_DATABASE_ID` | *(required)* | Ultimate Brain Notes database id |
 | `NOTION_RETRY_BUDGET_SECONDS` | `120` | Max seconds of transient-failure retries per Notion API call |
-| `PI_INTERNAL_API_SOCKET_PATH` | `~/.pi-web-ui/internal-api.sock` | Pi Web UI Internal API Unix socket |
-| `PI_INTERNAL_API_TOKEN_PATH` | `~/.pi-web-ui/internal-api-token` | Bearer token file for the Internal API |
-| `PI_SUMMARISER_CWD` | `.runtime/summariser` | Private working dir for Pi sessions (0700, no symlink) |
-| `PI_INTERNAL_API_REQUEST_TIMEOUT_SECONDS` | `30` | Per-request timeout (seconds) |
-| `PI_INTERNAL_API_MAX_WAIT_SECONDS` | `300` | Max wait for a Pi run to finish |
-| `PI_INTERNAL_API_POLL_INTERVAL_SECONDS` | `1` | Poll interval for Pi runs / transcripts |
-| `PI_SUMMARISER_MAX_CONTENT_CHARS` | `120000` | Max chars of note content sent to Pi for summarisation |
+| `NOTION_CONNECT_TIMEOUT_SECONDS` | `5` | Notion connect timeout (seconds) |
+| `NOTION_READ_TIMEOUT_SECONDS` | `30` | Notion read timeout (seconds) |
+| `ZAI_API_KEY` | *(required)* | Z.AI Coding Plan API key for plain-text summarisation |
+| `ZAI_API_BASE` | `https://api.z.ai/api/coding/paas/v4` | Z.AI OpenAI-compatible chat-completions base URL |
+| `ZAI_MODEL_ID` | `glm-5.3-flash` | Summariser model id (override only when Z.AI retires it) |
+| `ZAI_REQUEST_TIMEOUT_SECONDS` | `30` | Per-request timeout (seconds) |
+| `ZAI_MAX_RETRIES` | `2` | Transient-completion retry count |
+| `SUMMARISER_MAX_CONTENT_CHARS` | `120000` | Max chars of note content sent for summarisation |
 | `TELEGRAM_BOT_TOKEN` | *(required)* | Telegram bot token |
 | `TELEGRAM_CHAT_ID` | `0` | Dedicated review chat id |
+| `TELEGRAM_OWNER_USER_ID` | `0` | Optional Telegram user id allowed to press review buttons (`0` = chat-only) |
 | `CUTOFF_DAYS` | `60` | Notes older than this without edits become candidates |
 | `STALE_NOTE_LIMIT` | `13` | Per-type cap (linked *and* orphan) — total weekly cap is `26` |
 | `SCHEDULE_DAY` | `mon` | APScheduler day name for the weekly cron |
@@ -147,9 +149,7 @@ python3 diagnose_orphans.py
 
 Stale-pending auto-expiry is **13 days** (`scanner.py` → `state.clear_stale_pending(days=13)`, default `13` in `state.py`) — chosen as the smallest clean weekly boundary that avoids scheduling/seconds race conditions.
 
-Summariser is pinned to **`zai/glm-5.3-flash`** at **`low`** thinking; any other model/provider is a hard failure (closed). `PROVIDER_NOT_ALLOWED` / `MODEL_MISMATCH` / `THINKING_LEVEL_MISMATCH` are surfaced with their diagnostic codes in the logs, and the scan-failure alert fires if every note fails.
-
-> **Pi model pin:** `zai/glm-5.3-flash` + `low` thinking is enforced in `clients/pi_summariser.py` (`PI_SUMMARISER_MODEL`/`PI_SUMMARISER_THINKING_LEVEL`) and validated at startup against the live `/api/v1/capabilities` + `/api/v1/models?runtime=pi` catalogue. If the required model or thinking level is unavailable (e.g. `PROVIDER_NOT_ALLOWED` from a policy block, or the model is not in the catalogue), startup hard-fails with `PiInternalApiError` — this is intentional closed behaviour, not a silent fallback. See `docs/OBSERVABILITY.md` § "Upstream API errors now self-diagnose" for how `PROVIDER_NOT_ALLOWED` is surfaced.
+Summarisation is pinned to **`glm-5.3-flash`** with **`reasoning_effort=low`** in `clients/zai_summariser.py`. The call is a plain Z.AI chat completion: it creates no Pi/Web UI agent session, sends no tool definitions, and cannot execute instructions embedded in a note. Missing credentials, HTTP failures and empty completions are hard failures; the scan-failure alert fires if every note fails.
 
 ## Quick start
 
@@ -166,7 +166,7 @@ Configure environment:
 ```bash
 cp .env.example .env
 # fill in your real values
-# ensure Pi Web UI is running and its zai provider key is configured
+# set ZAI_API_KEY for the plain-text summariser
 # for a local shell run: set -a; source .env; set +a
 ```
 
@@ -198,11 +198,11 @@ python3 -m pytest -q
 
 - [`docs/OBSERVABILITY.md`](docs/OBSERVABILITY.md) — where logs live, the `scan_runs` history table, the scan-failure alert, and a diagnostic playbook for "the janitor went silent"
 - [`docs/MAINTAINER-RUNBOOK.md`](docs/MAINTAINER-RUNBOOK.md) — maintainer-oriented operational notes preserved from the original private README
-- [`systemd/notion-janitor.service`](systemd/notion-janitor.service) — example service unit (loads `/root/notionjanitor/.env` in the original self-hosted setup)
+- [`systemd/notion-janitor.service`](systemd/notion-janitor.service) — example service unit for the current layout (`/root/notionjanitor`), sandboxed without any filesystem or path change; [`systemd/notion-janitor-dedicated.service`](systemd/notion-janitor-dedicated.service) — the hardened step-2 unit (dedicated user, `/opt` code, `/etc/notion-janitor` config, `/var` state/logs), which needs the migration in [`docs/MAINTAINER-RUNBOOK.md`](docs/MAINTAINER-RUNBOOK.md)
 
 ## Notes for public users
 
-This project was built for a real self-hosted Ultimate Brain workflow. Some implementation details therefore assume that specific workspace model. The summarisation path also assumes a local Pi Web UI installation with the `zai` provider available. That is intentional: this is a focused automation for people already using Ultimate Brain, not a generic Notion-cleanup product for every workspace shape.
+This project was built for a real self-hosted Ultimate Brain workflow. Some implementation details therefore assume that specific workspace model. The summarisation path needs a Z.AI Coding Plan API key. That is intentional: this is a focused automation for people already using Ultimate Brain, not a generic Notion-cleanup product for every workspace shape.
 
 ## License
 

@@ -1,8 +1,10 @@
 """Unit tests for WeeklyScanner helpers."""
 
+import asyncio
 from datetime import datetime, timezone
 from unittest.mock import AsyncMock
 
+import logic.scanner as scanner_module
 from logic.scanner import WeeklyScanner
 
 
@@ -200,3 +202,42 @@ class TestScanFailureAlert:
         text = send_alert.call_args.args[0]
         assert "1 of 2" in text
         record_run.assert_called_once()
+
+
+class TestNotionIOOffEventLoop:
+    def _fake_note(self, note_id: str, title: str) -> dict:
+        return {
+            "id": note_id,
+            "properties": {
+                "Name": {"title": [{"plain_text": title}]},
+                "Project": {"relation": []},
+            },
+        }
+
+    def test_notion_reads_are_dispatched_through_asyncio_to_thread(self, mocker):
+        scanner = WeeklyScanner(dry_run=True)
+        calls = []
+
+        async def fake_to_thread(func, *args, **kwargs):
+            name = getattr(func, "__name__", None) or getattr(func, "_mock_name", None)
+            calls.append(name)
+            return func(*args, **kwargs)
+
+        mocker.patch.object(scanner_module.asyncio, "to_thread", fake_to_thread)
+        mocker.patch.object(
+            scanner.notion,
+            "get_stale_notes",
+            side_effect=[[self._fake_note("n1", "Note 1")], []],
+        )
+        mocker.patch.object(scanner.notion, "get_project_name", return_value="No Project")
+        mocker.patch.object(scanner.notion, "get_block_children", return_value=[])
+        mocker.patch.object(scanner.state, "record_scan_run")
+
+        asyncio.run(scanner.run())
+
+        assert calls == [
+            "get_stale_notes",
+            "get_stale_notes",
+            "get_project_name",
+            "get_block_children",
+        ]

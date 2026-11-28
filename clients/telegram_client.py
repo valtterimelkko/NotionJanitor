@@ -1,6 +1,7 @@
 """Telegram client for sending review messages and editing confirmations."""
 
 import logging
+from html import escape
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import Application
@@ -36,9 +37,9 @@ class TelegramClient:
         """
         text = (
             "🗑 <b>Stale Note Review</b>\n\n"
-            f"<b>Title:</b> {title}\n"
-            f"<b>Project:</b> {project}\n\n"
-            f"<b>Summary:</b> {summary}"
+            f"<b>Title:</b> {escape(title)}\n"
+            f"<b>Project:</b> {escape(project)}\n\n"
+            f"<b>Summary:</b> {escape(summary)}"
         )
 
         keyboard = InlineKeyboardMarkup(
@@ -91,7 +92,7 @@ class TelegramClient:
         await self.app.bot.edit_message_text(
             chat_id=self.chat_id,
             message_id=message_id,
-            text=f"🗄️ Archived: {title}",
+            text=f"🗄️ Archived: {escape(title)}",
             parse_mode="HTML",
         )
         logger.info("Edited msg %s to archived", message_id)
@@ -101,7 +102,7 @@ class TelegramClient:
         await self.app.bot.edit_message_text(
             chat_id=self.chat_id,
             message_id=message_id,
-            text=f"👌 Kept: {title}\n(Timer reset)",
+            text=f"👌 Kept: {escape(title)}\n(Timer reset)",
             parse_mode="HTML",
         )
         logger.info("Edited msg %s to kept", message_id)

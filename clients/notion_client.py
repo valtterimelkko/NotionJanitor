@@ -7,7 +7,9 @@ import requests
 
 from config import (
     NOTION_API_BASE,
+    NOTION_CONNECT_TIMEOUT_SECONDS,
     NOTION_DATABASE_ID,
+    NOTION_READ_TIMEOUT_SECONDS,
     NOTION_RETRY_BUDGET_SECONDS,
     NOTION_TOKEN,
 )
@@ -58,6 +60,10 @@ class NotionClient:
         *,
         retry_budget_seconds: float = NOTION_RETRY_BUDGET_SECONDS,
         max_attempts: int = DEFAULT_RETRY_MAX_ATTEMPTS,
+        request_timeout: tuple[float, float] = (
+            NOTION_CONNECT_TIMEOUT_SECONDS,
+            NOTION_READ_TIMEOUT_SECONDS,
+        ),
         sleep=time.sleep,
         monotonic=time.monotonic,
     ):
@@ -65,6 +71,7 @@ class NotionClient:
         self.session.headers.update(HEADERS)
         self.retry_budget_seconds = max(0.0, retry_budget_seconds)
         self.max_attempts = max(1, max_attempts)
+        self.request_timeout = request_timeout
         self._sleep = sleep
         self._monotonic = monotonic
 
@@ -90,7 +97,7 @@ class NotionClient:
         while True:
             attempt += 1
             try:
-                resp = self.session.request(method, url, **kwargs)
+                resp = self.session.request(method, url, timeout=self.request_timeout, **kwargs)
                 transient_exc = None
             except TRANSIENT_REQUEST_ERRORS as exc:
                 resp = None

@@ -1,23 +1,59 @@
 [Unit]
 Description=Notion Janitor — Weekly scanner & Telegram action handler
-After=network.target pi-web-ui.service
-Wants=pi-web-ui.service
+After=network-online.target
+Wants=network-online.target
 
 [Service]
 Type=simple
+# Hardening step 1: sandboxing that leaves the current root-owned layout intact.
+# It never restricts filesystem access, so it can be installed and restarted
+# without moving any path. The process still runs as root, so the Filesystem
+# sandbox (ProtectSystem/ProtectHome) and the dedicated non-root user are
+# hardening step 2: systemd/notion-janitor-dedicated.service plus the migration
+# recipe in docs/MAINTAINER-RUNBOOK.md. There is no dependency on Pi Web UI:
+# summaries come from a plain Z.AI chat completion.
 User=root
 Group=root
 WorkingDirectory=/root/notionjanitor
-Environment=PATH=/root/.local/bin:/usr/bin:/bin
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
 Environment=HOME=/root
+# Read-only code directory in step 2's layout; harmless here and keeps the
+# interpreter from writing __pycache__ into the checkout.
+Environment=PYTHONDONTWRITEBYTECODE=1
 EnvironmentFile=/root/notionjanitor/.env
-ExecStart=/root/notionjanitor/.venv/bin/python /root/notionjanitor/main.py
+ExecStart=/root/notionjanitor/bin/notion-janitor-serve
 Restart=always
 RestartSec=10
 StandardOutput=journal
 StandardError=journal
 SyslogIdentifier=notion-janitor
 UMask=0077
+
+# --- Sandboxing (no filesystem restrictions in this unit) ---
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+RemoveIPC=yes
+# AF_NETLINK is required by glibc's resolver; AF_UNIX by the state DB socket paths.
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+SystemCallArchitectures=native
+# EPERM (not SIGSYS) so a library probing an unavailable syscall can fall back.
+SystemCallErrorNumber=EPERM
+SystemCallFilter=@system-service
+TasksMax=256
 
 [Install]
 WantedBy=multi-user.target
