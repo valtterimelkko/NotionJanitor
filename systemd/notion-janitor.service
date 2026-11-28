@@ -21,7 +21,7 @@ Environment=HOME=/root
 # interpreter from writing __pycache__ into the checkout.
 Environment=PYTHONDONTWRITEBYTECODE=1
 EnvironmentFile=/root/notionjanitor/.env
-ExecStart=/root/notionjanitor/.venv/bin/python /root/notionjanitor/main.py
+ExecStart=/root/notionjanitor/bin/notion-janitor-serve
 Restart=always
 RestartSec=10
 StandardOutput=journal

@@ -199,3 +199,6 @@ After the migration delete `/root/notionjanitor/.env` and confirm the service
 reads `/etc/notion-janitor/notion-janitor.env`
 (`systemctl show notion-janitor.service -p EnvironmentFiles`).
 
+
+## Z.ai key (since 2026-11-28)
+The summariser calls Z.ai directly (`clients/zai_summariser.py`). `bin/notion-janitor-serve` (the unit's ExecStart) reads the key from `/root/.pi/agent/auth.json` (`.zai.key`) into the process environment at start; it is never written to `.env`, a log or the unit, so rotating the Pi zai key and restarting the service is enough. An explicit `ZAI_API_KEY` in `.env` overrides it. One-off check: `NOTION_JANITOR_SERVE_DRY_RUN=1 bin/notion-janitor-serve` prints `ZAI_API_KEY=set`.

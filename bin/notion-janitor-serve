@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# notion-janitor's ExecStart. Reads the Z.ai key from the Pi auth file at start into this process's environment
+# only — never written to a file, a log or the unit — so the key keeps one home and one rotation point (the same
+# handling as /root/standing-roles/bin/standing-roles-serve). An explicit ZAI_API_KEY (e.g. from .env) wins.
+set -euo pipefail
+if [ -z "${ZAI_API_KEY:-}" ]; then
+	auth_file="${NOTION_JANITOR_AUTH_FILE:-/root/.pi/agent/auth.json}"
+	if ! key="$(jq -er '.zai.key // empty' "$auth_file" 2>/dev/null)" || [ -z "$key" ]; then
+		echo "notion-janitor-serve: no zai key in ${auth_file} and ZAI_API_KEY unset; refusing to start" >&2
+		exit 1
+	fi
+	export ZAI_API_KEY="$key"
+	unset key
+fi
+if [ "${NOTION_JANITOR_SERVE_DRY_RUN:-}" = "1" ]; then
+	echo "ZAI_API_KEY=set"
+	exit 0
+fi
+cd "$(dirname "$(readlink -f "$0")")/.."
+exec .venv/bin/python main.py
