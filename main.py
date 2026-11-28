@@ -12,7 +12,6 @@ from logging.handlers import RotatingFileHandler
 import sys
 from pathlib import Path
 
-from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from telegram import Update
 from telegram.ext import (
     Application,
@@ -135,6 +134,11 @@ async def run_scanner(dry_run: bool = False) -> None:
 # Main
 # ------------------------------------------------------------------
 async def main() -> None:
+    # Imported here rather than at module level: the scheduler is only needed
+    # when running the service, so `main` (and the callback handler/logging it
+    # exposes) stays importable without that dependency installed.
+    from apscheduler.schedulers.asyncio import AsyncIOScheduler
+
     parser = argparse.ArgumentParser(description="Notion Janitor")
     parser.add_argument(
         "--dry-run",
