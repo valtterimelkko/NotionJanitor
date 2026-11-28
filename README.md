@@ -132,6 +132,7 @@ python3 diagnose_orphans.py
 | `NOTION_READ_TIMEOUT_SECONDS` | `30` | Notion read timeout (seconds) |
 | `ZAI_API_KEY` | *(required)* | Z.AI Coding Plan API key for plain-text summarisation |
 | `ZAI_API_BASE` | `https://api.z.ai/api/coding/paas/v4` | Z.AI OpenAI-compatible chat-completions base URL |
+| `ZAI_MODEL_ID` | `glm-5.3-flash` | Summariser model id (override only when Z.AI retires it) |
 | `ZAI_REQUEST_TIMEOUT_SECONDS` | `30` | Per-request timeout (seconds) |
 | `ZAI_MAX_RETRIES` | `2` | Transient-completion retry count |
 | `SUMMARISER_MAX_CONTENT_CHARS` | `120000` | Max chars of note content sent for summarisation |

@@ -11,12 +11,13 @@ from config import (
     ZAI_API_BASE,
     ZAI_API_KEY,
     ZAI_MAX_RETRIES,
+    ZAI_MODEL_ID,
     ZAI_REQUEST_TIMEOUT_SECONDS,
 )
 
 logger = logging.getLogger(__name__)
 
-SUMMARISER_MODEL_ID = "glm-5.3-flash"
+SUMMARISER_MODEL_ID = ZAI_MODEL_ID
 SUMMARISER_REASONING_EFFORT = "low"
 RETRYABLE_STATUS_CODES = frozenset({429, 500, 502, 503, 504})
 

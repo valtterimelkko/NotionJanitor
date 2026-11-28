@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import sys
 
 import httpx
 import pytest
@@ -204,3 +205,16 @@ def test_note_content_is_truncated_before_sending():
     assert "x" * 30 not in sent
     assert "x" * 10 in sent
     assert "[Content truncated for summarisation]" in sent
+
+
+def test_model_id_can_be_overridden_by_environment(monkeypatch):
+    """A Z.AI catalogue change must be a config edit, not a code edit."""
+    monkeypatch.setenv("ZAI_MODEL_ID", "glm-9.9-flash")
+    for module_name in ("config", "clients.zai_summariser"):
+        sys.modules.pop(module_name, None)
+    import importlib
+
+    module = importlib.import_module("clients.zai_summariser")
+    assert module.SUMMARISER_MODEL_ID == "glm-9.9-flash"
+    for module_name in ("config", "clients.zai_summariser"):
+        sys.modules.pop(module_name, None)

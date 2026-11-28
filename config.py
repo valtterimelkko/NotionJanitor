@@ -36,6 +36,9 @@ ZAI_API_BASE = os.environ.get(
 )
 ZAI_REQUEST_TIMEOUT_SECONDS = _float_env("ZAI_REQUEST_TIMEOUT_SECONDS", 30.0)
 ZAI_MAX_RETRIES = _int_env("ZAI_MAX_RETRIES", 2)
+# Pinned model; the environment override exists so a Z.AI catalogue change is a
+# config edit rather than a code change.
+ZAI_MODEL_ID = os.environ.get("ZAI_MODEL_ID", "glm-5.3-flash")
 SUMMARISER_MAX_CONTENT_CHARS = _int_env(
     "SUMMARISER_MAX_CONTENT_CHARS", 120_000
 )

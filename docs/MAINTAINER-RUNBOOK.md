@@ -65,7 +65,7 @@ python3 -m pytest -q
 
 ## Summarisation
 
-Notes are summarised by `clients/zai_summariser.py` with a single plain chat-completion request to the Z.AI Coding Plan API (`https://api.z.ai/api/coding/paas/v4/chat/completions`), model `glm-5.3-flash`, `reasoning_effort=low`. It needs `ZAI_API_KEY` in the environment.
+Notes are summarised by `clients/zai_summariser.py` with a single plain chat-completion request to the Z.AI Coding Plan API (`https://api.z.ai/api/coding/paas/v4/chat/completions`), model `glm-5.3-flash` (`ZAI_MODEL_ID` overrides it if Z.AI retires that id), `reasoning_effort=low`. It needs `ZAI_API_KEY` in the environment.
 
 The request carries no tool definitions and there is no agent session, so nothing in a note can become an action: note text is untrusted data inside one user message, and a hostile note can at worst influence the summary sentence. This is why the summariser does not go through Pi Web UI's Internal API anymore — that surface creates a full agent session with executable tools and its `POST /api/v1/sessions` payload (checked against `docs/INTERNAL-API.md`, contract 1.29) has no tool, permission or read-only field, so a non-executing session cannot be requested there.
 
