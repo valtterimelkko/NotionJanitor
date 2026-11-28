@@ -29,7 +29,7 @@ class WeeklyScanner:
         return cutoff.isoformat().replace("+00:00", "Z")
 
     async def close(self) -> None:
-        """Close the reusable Internal API transport owned by this scan."""
+        """Close the reusable Z.AI HTTP transport owned by this scan."""
         await self.summariser.aclose()
 
     async def run(self) -> dict:

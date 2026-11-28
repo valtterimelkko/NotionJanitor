@@ -144,7 +144,7 @@ python3 diagnose_orphans.py
 | `SCHEDULE_HOUR` | `9` | Hour of the weekly scan (local `Etc/UTC`) |
 | `SCHEDULE_MINUTE` | `0` | Minute of the weekly scan |
 | `STATE_DB_PATH` | `data/janitor.db` | SQLite state DB (`pending_reviews`, `processed_notes`, `scan_runs`) |
-| `LOG_FILE` | `/var/log/notion-janitor/notion-janitor.log` | Rotated file sink (5 MiB × 5 backups) — journald is primary |
+| `LOG_FILE` | `/var/log/notion-janitor.log` | Rotated file sink (5 MiB × 5 backups) — journald is primary |
 
 Stale-pending auto-expiry is **13 days** (`scanner.py` → `state.clear_stale_pending(days=13)`, default `13` in `state.py`) — chosen as the smallest clean weekly boundary that avoids scheduling/seconds race conditions.
 
@@ -197,7 +197,7 @@ python3 -m pytest -q
 
 - [`docs/OBSERVABILITY.md`](docs/OBSERVABILITY.md) — where logs live, the `scan_runs` history table, the scan-failure alert, and a diagnostic playbook for "the janitor went silent"
 - [`docs/MAINTAINER-RUNBOOK.md`](docs/MAINTAINER-RUNBOOK.md) — maintainer-oriented operational notes preserved from the original private README
-- [`systemd/notion-janitor.service`](systemd/notion-janitor.service) — hardened example service unit (dedicated user, `/opt` code, `/etc/notion-janitor` config, `/var` state/logs)
+- [`systemd/notion-janitor.service`](systemd/notion-janitor.service) — example service unit for the current layout (`/root/notionjanitor`), sandboxed without any filesystem or path change; [`systemd/notion-janitor-dedicated.service`](systemd/notion-janitor-dedicated.service) — the hardened step-2 unit (dedicated user, `/opt` code, `/etc/notion-janitor` config, `/var` state/logs), which needs the migration in [`docs/MAINTAINER-RUNBOOK.md`](docs/MAINTAINER-RUNBOOK.md)
 
 ## Notes for public users
 

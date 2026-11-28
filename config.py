@@ -19,10 +19,6 @@ def _float_env(name: str, default: float) -> float:
     return float(raw) if raw is not None and raw != "" else default
 
 
-def _path_env(name: str, default: str) -> Path:
-    return Path(os.environ.get(name, default)).expanduser()
-
-
 # Notion
 NOTION_TOKEN = os.environ.get("NOTION_TOKEN", "")
 NOTION_DATABASE_ID = os.environ.get("NOTION_DATABASE_ID", "")
@@ -62,4 +58,4 @@ SCHEDULE_MINUTE = _int_env("SCHEDULE_MINUTE", 0)
 STATE_DB_PATH = Path(os.environ.get("STATE_DB_PATH", str(DATA_DIR / "janitor.db")))
 
 # Logging
-LOG_FILE = Path(os.environ.get("LOG_FILE", "/var/log/notion-janitor/notion-janitor.log"))
+LOG_FILE = Path(os.environ.get("LOG_FILE", "/var/log/notion-janitor.log"))

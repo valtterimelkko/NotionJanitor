@@ -1,0 +1,67 @@
+[Unit]
+Description=Notion Janitor — Weekly scanner & Telegram action handler (dedicated user)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Hardening step 2: the target layout. The service runs as the dedicated
+# notion-janitor user with a read-only code tree, no home directory and a
+# filesystem sandbox. Installing it is a migration, not a restart: create the
+# user and directories, move the code and venv to /opt/notionjanitor, the
+# environment file to /etc/notion-janitor/notion-janitor.env and any existing
+# state DB to /var/lib/notion-janitor. See docs/MAINTAINER-RUNBOOK.md
+# ("Hardening the service") before copying this unit into /etc/systemd/system.
+User=notion-janitor
+Group=notion-janitor
+WorkingDirectory=/opt/notionjanitor
+# EnvironmentFile= settings override Environment= ones, so remove or update any
+# STATE_DB_PATH/LOG_FILE line in the migrated environment file: the sandbox only
+# permits writes under StateDirectory= and LogsDirectory= (see the migration
+# notes in docs/MAINTAINER-RUNBOOK.md).
+EnvironmentFile=/etc/notion-janitor/notion-janitor.env
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+Environment=HOME=/var/lib/notion-janitor
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=STATE_DB_PATH=/var/lib/notion-janitor/janitor.db
+Environment=LOG_FILE=/var/log/notion-janitor/notion-janitor.log
+ExecStart=/opt/notionjanitor/.venv/bin/python /opt/notionjanitor/main.py
+Restart=always
+RestartSec=10
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=notion-janitor
+UMask=0077
+
+# --- Sandboxing ---
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+RemoveIPC=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+SystemCallArchitectures=native
+SystemCallErrorNumber=EPERM
+SystemCallFilter=@system-service
+TasksMax=256
+# --- Filesystem sandbox (needs the migrated layout) ---
+ProtectSystem=strict
+ProtectHome=yes
+StateDirectory=notion-janitor
+LogsDirectory=notion-janitor
+ReadWritePaths=/var/lib/notion-janitor /var/log/notion-janitor
+
+[Install]
+WantedBy=multi-user.target

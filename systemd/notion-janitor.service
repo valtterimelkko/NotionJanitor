@@ -5,33 +5,55 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-User=notion-janitor
-Group=notion-janitor
-WorkingDirectory=/opt/notionjanitor
+# Hardening step 1: sandboxing that leaves the current root-owned layout intact.
+# It never restricts filesystem access, so it can be installed and restarted
+# without moving any path. The process still runs as root, so the Filesystem
+# sandbox (ProtectSystem/ProtectHome) and the dedicated non-root user are
+# hardening step 2: systemd/notion-janitor-dedicated.service plus the migration
+# recipe in docs/MAINTAINER-RUNBOOK.md. There is no dependency on Pi Web UI:
+# summaries come from a plain Z.AI chat completion.
+User=root
+Group=root
+WorkingDirectory=/root/notionjanitor
 Environment=PATH=/usr/local/bin:/usr/bin:/bin
-Environment=HOME=/var/lib/notion-janitor
-Environment=STATE_DB_PATH=/var/lib/notion-janitor/janitor.db
-Environment=LOG_FILE=/var/log/notion-janitor/notion-janitor.log
-EnvironmentFile=/etc/notion-janitor/notion-janitor.env
-ExecStart=/opt/notionjanitor/.venv/bin/python /opt/notionjanitor/main.py
+Environment=HOME=/root
+# Read-only code directory in step 2's layout; harmless here and keeps the
+# interpreter from writing __pycache__ into the checkout.
+Environment=PYTHONDONTWRITEBYTECODE=1
+EnvironmentFile=/root/notionjanitor/.env
+ExecStart=/root/notionjanitor/.venv/bin/python /root/notionjanitor/main.py
 Restart=always
 RestartSec=10
 StandardOutput=journal
 StandardError=journal
 SyslogIdentifier=notion-janitor
 UMask=0077
+
+# --- Sandboxing (no filesystem restrictions in this unit) ---
 NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
 PrivateTmp=yes
+PrivateDevices=yes
 ProtectKernelTunables=yes
 ProtectKernelModules=yes
+ProtectKernelLogs=yes
 ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
 RestrictSUIDSGID=yes
-CapabilityBoundingSet=
-ProtectSystem=strict
-ProtectHome=yes
-StateDirectory=notion-janitor
-LogsDirectory=notion-janitor
-ReadWritePaths=/var/lib/notion-janitor /var/log/notion-janitor
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+RemoveIPC=yes
+# AF_NETLINK is required by glibc's resolver; AF_UNIX by the state DB socket paths.
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+SystemCallArchitectures=native
+# EPERM (not SIGSYS) so a library probing an unavailable syscall can fall back.
+SystemCallErrorNumber=EPERM
+SystemCallFilter=@system-service
+TasksMax=256
 
 [Install]
 WantedBy=multi-user.target

@@ -40,19 +40,26 @@ LOG_FORMAT = "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
 
 def setup_logging(log_to_file: bool = True, log_file: str | Path | None = None) -> None:
     handlers = [logging.StreamHandler(sys.stdout)]
+    file_sink_error: OSError | None = None
     if log_to_file:
         from config import LOG_FILE
 
         path = Path(log_file) if log_file else LOG_FILE
-        path.parent.mkdir(parents=True, exist_ok=True)
-        handlers.append(
-            RotatingFileHandler(
-                path,
-                maxBytes=5 * 1024 * 1024,  # 5 MiB per file before rolling over
-                backupCount=5,
-                encoding="utf-8",
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            handlers.append(
+                RotatingFileHandler(
+                    path,
+                    maxBytes=5 * 1024 * 1024,  # 5 MiB per file before rolling over
+                    backupCount=5,
+                    encoding="utf-8",
+                )
             )
-        )
+        except OSError as exc:
+            # journald (stdout) is the primary sink. A sandboxed or hardened
+            # unit can make LOG_FILE unwritable; losing the secondary file sink
+            # must not stop the weekly scanner from running.
+            file_sink_error = exc
 
     logging.basicConfig(
         level=logging.INFO,
@@ -60,6 +67,12 @@ def setup_logging(log_to_file: bool = True, log_file: str | Path | None = None) 
         handlers=handlers,
         force=True,
     )
+
+    if file_sink_error is not None:
+        logging.getLogger(__name__).warning(
+            "File log sink unavailable (%s); logging to journald/stdout only",
+            file_sink_error,
+        )
 
     # Avoid vendor HTTP request logs leaking sensitive URLs/tokens into journals.
     logging.getLogger("httpx").setLevel(logging.WARNING)
