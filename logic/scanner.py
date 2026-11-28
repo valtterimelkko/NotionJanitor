@@ -1,9 +1,10 @@
 """Weekly Scanner logic — replaces n8n Workflow 1."""
 
+import asyncio
 import logging
 from datetime import datetime, timezone, timedelta
 
-from clients.pi_summariser import PiInternalApiSummariser
+from clients.zai_summariser import ZaiTextSummariser
 from clients.notion_client import NotionClient
 from clients.telegram_client import TelegramClient
 from config import CUTOFF_DAYS, STALE_NOTE_LIMIT
@@ -17,7 +18,7 @@ class WeeklyScanner:
 
     def __init__(self, dry_run: bool = False):
         self.notion = NotionClient()
-        self.summariser = PiInternalApiSummariser()
+        self.summariser = ZaiTextSummariser()
         self.telegram = TelegramClient()
         self.state = StateStore()
         self.dry_run = dry_run
@@ -52,11 +53,17 @@ class WeeklyScanner:
         logger.info("Starting weekly scan — cutoff: %s", cutoff_iso)
 
         # 1. Fetch stale notes — project-linked and orphans as separate queries
-        linked_notes = self.notion.get_stale_notes(
-            cutoff_iso, limit=STALE_NOTE_LIMIT, orphans_only=False
+        linked_notes = await asyncio.to_thread(
+            self.notion.get_stale_notes,
+            cutoff_iso,
+            limit=STALE_NOTE_LIMIT,
+            orphans_only=False,
         )
-        orphan_notes = self.notion.get_stale_notes(
-            cutoff_iso, limit=STALE_NOTE_LIMIT, orphans_only=True
+        orphan_notes = await asyncio.to_thread(
+            self.notion.get_stale_notes,
+            cutoff_iso,
+            limit=STALE_NOTE_LIMIT,
+            orphans_only=True,
         )
         all_notes = linked_notes + orphan_notes
 
@@ -160,7 +167,7 @@ class WeeklyScanner:
             "⚠️ <b>Notion Janitor — scan problem</b>\n\n"
             f"Today's scan found {total} stale note(s) but sent <b>0</b> review "
             f"messages ({errors} failed to process).{last_line}\n\n"
-            "This usually means Pi Web UI, Notion, or a config value "
+            "This usually means Z.AI, Notion, Telegram, or a config value "
             "is rejecting requests. The scheduler itself is fine — check the "
             "service logs: journalctl -u notion-janitor"
         )
@@ -183,10 +190,10 @@ class WeeklyScanner:
         title = title_parts[0].get("plain_text", "Untitled") if title_parts else "Untitled"
 
         # Get project name (mirrors n8n "Get Project" node)
-        project = self.notion.get_project_name(note)
+        project = await asyncio.to_thread(self.notion.get_project_name, note)
 
         # Get content blocks (mirrors n8n "Get Content" node)
-        blocks = self.notion.get_block_children(note_id)
+        blocks = await asyncio.to_thread(self.notion.get_block_children, note_id)
         content_text = self.notion.flatten_blocks_text(blocks)
 
         if self.dry_run:
@@ -196,7 +203,7 @@ class WeeklyScanner:
             )
             return False
 
-        # Generate summary through the Pi Web UI Internal API.
+        # Generate summary through the plain-text Z.AI completion API.
         summary = await self.summariser.summarise_note(title, content_text)
 
         # Send Telegram review message (mirrors n8n "Send a text message")

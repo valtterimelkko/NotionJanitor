@@ -1,23 +1,37 @@
 [Unit]
 Description=Notion Janitor — Weekly scanner & Telegram action handler
-After=network.target pi-web-ui.service
-Wants=pi-web-ui.service
+After=network-online.target
+Wants=network-online.target
 
 [Service]
 Type=simple
-User=root
-Group=root
-WorkingDirectory=/root/notionjanitor
-Environment=PATH=/root/.local/bin:/usr/bin:/bin
-Environment=HOME=/root
-EnvironmentFile=/root/notionjanitor/.env
-ExecStart=/root/notionjanitor/.venv/bin/python /root/notionjanitor/main.py
+User=notion-janitor
+Group=notion-janitor
+WorkingDirectory=/opt/notionjanitor
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+Environment=HOME=/var/lib/notion-janitor
+Environment=STATE_DB_PATH=/var/lib/notion-janitor/janitor.db
+Environment=LOG_FILE=/var/log/notion-janitor/notion-janitor.log
+EnvironmentFile=/etc/notion-janitor/notion-janitor.env
+ExecStart=/opt/notionjanitor/.venv/bin/python /opt/notionjanitor/main.py
 Restart=always
 RestartSec=10
 StandardOutput=journal
 StandardError=journal
 SyslogIdentifier=notion-janitor
 UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+StateDirectory=notion-janitor
+LogsDirectory=notion-janitor
+ReadWritePaths=/var/lib/notion-janitor /var/log/notion-janitor
 
 [Install]
 WantedBy=multi-user.target

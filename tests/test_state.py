@@ -33,6 +33,21 @@ class TestStateStore:
             row = store.remove_pending("note-1")
             assert row["attempts"] == 2
 
+    def test_claim_pending_removes_the_row_exactly_once(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Path(tmp) / "test.db"
+            store = StateStore(db_path=db)
+            store.add_pending("note-1", "Title A", "Proj X", "Summary", 100)
+
+            first = store.claim_pending("note-1")
+            second = store.claim_pending("note-1")
+
+            assert first is not None
+            assert first["note_id"] == "note-1"
+            assert first["message_id"] == 100
+            assert second is None
+            assert not store.is_pending("note-1")
+
     def test_record_processed(self):
         with tempfile.TemporaryDirectory() as tmp:
             db = Path(tmp) / "test.db"

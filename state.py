@@ -113,6 +113,28 @@ class StateStore:
                 return dict(zip(keys, row))
             return None
 
+    def claim_pending(self, note_id: str) -> Optional[dict]:
+        """Atomically remove and return a pending review, or None if absent."""
+        columns = (
+            "note_id",
+            "note_title",
+            "project_name",
+            "summary",
+            "message_id",
+            "sent_at",
+            "attempts",
+        )
+        with self._conn() as conn:
+            row = conn.execute(
+                """
+                DELETE FROM pending_reviews
+                WHERE note_id = ?
+                RETURNING note_id, note_title, project_name, summary, message_id, sent_at, attempts
+                """,
+                (note_id,),
+            ).fetchone()
+            return dict(zip(columns, row)) if row else None
+
     def get_pending(self) -> list[dict]:
         with self._conn() as conn:
             conn.row_factory = sqlite3.Row

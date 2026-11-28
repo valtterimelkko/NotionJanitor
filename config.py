@@ -30,35 +30,24 @@ NOTION_API_BASE = "https://api.notion.com/v1"
 # Seconds a single Notion API call may spend retrying transient failures
 # (429/5xx, connection/timeout errors). Bounded — never an endless loop.
 NOTION_RETRY_BUDGET_SECONDS = _float_env("NOTION_RETRY_BUDGET_SECONDS", 120.0)
+NOTION_CONNECT_TIMEOUT_SECONDS = _float_env("NOTION_CONNECT_TIMEOUT_SECONDS", 5.0)
+NOTION_READ_TIMEOUT_SECONDS = _float_env("NOTION_READ_TIMEOUT_SECONDS", 30.0)
 
-# Pi Web UI Internal API summarisation
-# The model and thinking level are deliberately fixed in the client and checked
-# against the live catalogue so this process cannot silently switch provider.
-PI_INTERNAL_API_SOCKET_PATH = _path_env(
-    "PI_INTERNAL_API_SOCKET_PATH", "~/.pi-web-ui/internal-api.sock"
+# Z.AI plain-text summarisation
+ZAI_API_KEY = os.environ.get("ZAI_API_KEY", "")
+ZAI_API_BASE = os.environ.get(
+    "ZAI_API_BASE", "https://api.z.ai/api/coding/paas/v4"
 )
-PI_INTERNAL_API_TOKEN_PATH = _path_env(
-    "PI_INTERNAL_API_TOKEN_PATH", "~/.pi-web-ui/internal-api-token"
-)
-PI_SUMMARISER_CWD = _path_env(
-    "PI_SUMMARISER_CWD", str(BASE_DIR / ".runtime" / "summariser")
-)
-PI_INTERNAL_API_REQUEST_TIMEOUT_SECONDS = _float_env(
-    "PI_INTERNAL_API_REQUEST_TIMEOUT_SECONDS", 30.0
-)
-PI_INTERNAL_API_MAX_WAIT_SECONDS = _float_env(
-    "PI_INTERNAL_API_MAX_WAIT_SECONDS", 300.0
-)
-PI_INTERNAL_API_POLL_INTERVAL_SECONDS = _float_env(
-    "PI_INTERNAL_API_POLL_INTERVAL_SECONDS", 1.0
-)
-PI_SUMMARISER_MAX_CONTENT_CHARS = _int_env(
-    "PI_SUMMARISER_MAX_CONTENT_CHARS", 120_000
+ZAI_REQUEST_TIMEOUT_SECONDS = _float_env("ZAI_REQUEST_TIMEOUT_SECONDS", 30.0)
+ZAI_MAX_RETRIES = _int_env("ZAI_MAX_RETRIES", 2)
+SUMMARISER_MAX_CONTENT_CHARS = _int_env(
+    "SUMMARISER_MAX_CONTENT_CHARS", 120_000
 )
 
 # Telegram
 TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
 TELEGRAM_CHAT_ID = _int_env("TELEGRAM_CHAT_ID", 0)
+TELEGRAM_OWNER_USER_ID = _int_env("TELEGRAM_OWNER_USER_ID", 0)
 
 # Scanner behaviour
 CUTOFF_DAYS = _int_env("CUTOFF_DAYS", 60)
@@ -73,4 +62,4 @@ SCHEDULE_MINUTE = _int_env("SCHEDULE_MINUTE", 0)
 STATE_DB_PATH = Path(os.environ.get("STATE_DB_PATH", str(DATA_DIR / "janitor.db")))
 
 # Logging
-LOG_FILE = Path(os.environ.get("LOG_FILE", "/var/log/notion-janitor.log"))
+LOG_FILE = Path(os.environ.get("LOG_FILE", "/var/log/notion-janitor/notion-janitor.log"))

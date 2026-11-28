@@ -1,5 +1,6 @@
 """Action handler logic — replaces n8n Workflow 2."""
 
+import asyncio
 import logging
 import re
 
@@ -36,12 +37,25 @@ class ActionHandler:
 
     async def handle(self, action: str, note_id: str, title: str, message_id: int) -> None:
         """Route to the correct handler."""
+        if action not in {"archive", "keep"}:
+            logger.warning("Unknown action '%s' for note %s", action, note_id)
+            return
+        if self.dry_run:
+            if action == "archive":
+                await self._archive(note_id, title, message_id)
+            else:
+                await self._keep(note_id, title, message_id)
+            return
+
+        pending = self.state.claim_pending(note_id)
+        if pending is None:
+            logger.info("Ignoring stale or replayed %s callback for note %s", action, note_id)
+            return
+
         if action == "archive":
             await self._archive(note_id, title, message_id)
-        elif action == "keep":
-            await self._keep(note_id, title, message_id)
         else:
-            logger.warning("Unknown action '%s' for note %s", action, note_id)
+            await self._keep(note_id, title, message_id)
 
     async def _archive(self, note_id: str, title: str, message_id: int) -> None:
         """Archive the note and edit the Telegram message."""
@@ -49,9 +63,8 @@ class ActionHandler:
             logger.info("[DRY RUN] Would archive note %s (%s)", note_id, title)
             return
 
-        self.notion.archive_note(note_id)
+        await asyncio.to_thread(self.notion.archive_note, note_id)
         await self.telegram.edit_to_archived(message_id, title)
-        self.state.remove_pending(note_id)
         self.state.record_processed(note_id, "archived")
         logger.info("Archived note %s (%s)", note_id, title)
 
@@ -61,8 +74,7 @@ class ActionHandler:
             logger.info("[DRY RUN] Would keep note %s (%s)", note_id, title)
             return
 
-        self.notion.append_kept_block(note_id)
+        await asyncio.to_thread(self.notion.append_kept_block, note_id)
         await self.telegram.edit_to_kept(message_id, title)
-        self.state.remove_pending(note_id)
         self.state.record_processed(note_id, "kept")
         logger.info("Kept note %s (%s)", note_id, title)

@@ -20,7 +20,14 @@ from telegram.ext import (
     ContextTypes,
 )
 
-from config import SCHEDULE_DAY, SCHEDULE_HOUR, SCHEDULE_MINUTE, TELEGRAM_BOT_TOKEN
+from config import (
+    SCHEDULE_DAY,
+    SCHEDULE_HOUR,
+    SCHEDULE_MINUTE,
+    TELEGRAM_BOT_TOKEN,
+    TELEGRAM_CHAT_ID,
+    TELEGRAM_OWNER_USER_ID,
+)
 from logic.action_handler import ActionHandler
 from logic.scanner import WeeklyScanner
 from state import StateStore
@@ -68,12 +75,22 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     if query is None or query.data is None:
         return
 
+    logger = logging.getLogger(__name__)
+    message = query.message
+    chat_id = message.chat.id if message is not None and message.chat is not None else None
+    user_id = query.from_user.id if query.from_user is not None else None
+    if chat_id != TELEGRAM_CHAT_ID:
+        logger.warning("Ignoring callback from unconfigured chat %s", chat_id)
+        return
+    if TELEGRAM_OWNER_USER_ID and user_id != TELEGRAM_OWNER_USER_ID:
+        logger.warning("Ignoring callback from unconfigured Telegram user %s", user_id)
+        return
+
     await query.answer()  # Stop the button from spinning
 
     handler = ActionHandler(dry_run=context.bot_data.get("dry_run", False))
     parsed = handler.parse_callback(query.data, query.message.text if query.message else "")
 
-    logger = logging.getLogger(__name__)
     logger.info(
         "Callback received: action=%s note_id=%s title=%s",
         parsed["action"],
